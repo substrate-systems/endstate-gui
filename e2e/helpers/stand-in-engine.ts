@@ -15,17 +15,17 @@ export interface Asked { command: string; args: string[]; /** What the person ch
  */
 export async function installStandInEngine(
   page: Page, invented: (asked: Asked) => Invented,
-  { settings = {}, also }: { settings?: Record<string, unknown>; also?: (asked: Asked) => Answer['data'] } = {},
+  { settings = {}, also }: { settings?: Record<string, unknown>; also?: (asked: Asked) => Answer['data'] | Promise<Answer['data']> } = {},
 ): Promise<string[][]> {
   const calls: string[][] = [];
   let choices: Choices = {};
   let captures = 0;
   await installEngineMocks(page, { settings: { engineMode: 'bundled', dryRunEnabled: false, ...settings } });
   await page.exposeFunction('__choose', (apps?: Choices) => { choices = apps ?? choices; return choices; });
-  await page.exposeFunction('__answer', (command: string, args: string[]): Answer => {
+  await page.exposeFunction('__answer', async (command: string, args: string[]): Promise<Answer> => {
     calls.push([command, ...args]);
     if (command === 'capture') captures += 1;
-    const data = also?.({ command, args, choices });
+    const data = await also?.({ command, args, choices });
     return data ? { data, events: [], error: null } : engineAnswer({ savesTo: `C:\\cache\\capture-${captures}.endstate`, ...invented({ command, args, choices }) }, command, args);
   });
   await page.addInitScript(() => {

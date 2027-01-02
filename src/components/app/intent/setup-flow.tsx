@@ -73,6 +73,10 @@ import { UNDO_LABEL } from '@/lib/undo-copy';
 import type { useLockedOpening } from '@/lib/use-locked-save';
 import { AboutSave } from '../setup/about-save';
 import { CopyLeft, type CopyActions } from '../setup/copy-left';
+import { useSettingsFolder, type SettingsFolderActions } from '../setup/setup-stays';
+import { unlockedName } from '@/lib/locked-save';
+import { notHere, stayingAfter } from '@/lib/settings-folder';
+import { ownStaying } from '@/lib/settings-staying';
 import { isFinished, SetupProgress, type RunState } from '../setup/setup-progress';
 import { SetupReady } from '../setup/setup-ready';
 import { SetupRunUndo } from '../setup/setup-run-undo';
@@ -205,6 +209,8 @@ export interface SetupFlowProps {
   deletingCloudSaves?: readonly string[];
   /** Opens the folder with the file. */
   onShowFile?: (path: string) => void;
+  /** Puts settings of a save into an ordinary folder. Absent with an engine that cannot. */
+  settingsFolderActions?: SettingsFolderActions;
   // Apply flow props
   isRunning: boolean;
   setupProgress: { message: string; detail?: string } | null;
@@ -367,6 +373,7 @@ export function SetupFlow({
   onDeleteCloudSave,
   deletingCloudSaves,
   onShowFile,
+  settingsFolderActions,
   isRunning,
   setupProgress,
   waitsFor,
@@ -516,6 +523,17 @@ export function SetupFlow({
     || runSettings.some(({ moduleId, reason }) => appModuleKey(moduleId) === appModuleKey(id) && reason !== 'restore_filtered'));
   const declinedSettings = declined.some((id) => selectedModules.includes(id)
     && runSettings.some(({ moduleId, reason }) => appModuleKey(moduleId) === appModuleKey(id) && reason === 'restore_filtered'));
+  // A try changed nothing, so all of it can still come.
+  const isAfterRun = phase === 'apply-done' && !!applyResult && !applyResult.dryRun;
+  const cameHere = (id: string) => isAfterRun && [
+    ...applyResult.appEvents.filter((event) => event.kind === 'restore' && event.restoreStatus === 'restored').map(({ module }) => module),
+    ...(applyResult.configResolutions ?? []).filter(({ status }) => status === 'restored').map(({ moduleId }) => moduleId),
+  ].some((module) => module && appModuleKey(module) === appModuleKey(id));
+  const away = notHere(shown?.settings ?? [], (isAfterRun ? ranRows : pickedRows).map(({ group, action }) => ({ group, ids: entriesOf(action).map(({ id }) => id) })), cameHere);
+  const allStaying = isAfterRun ? stayingAfter(look?.answer.staying, ranModules, applyResult.staying) : look?.answer.staying ?? [];
+  // Without the command, the list of the settings is enough before a run.
+  const stays = settingsFolderActions ? { staying: allStaying, notHere: away } : { staying: phase === 'apply-done' ? allStaying : ownStaying(allStaying), notHere: [] };
+  const settingsFolder = useSettingsFolder({ actions: settingsFolderActions, save: selectedProfile?.path, name: unlockedName(ownName ?? ''), isAfterRun, notHere: away.map(({ id }) => id), canLook: !isRunning && (phase === 'preview-done' || phase === 'apply-done') });
   // What the setup writes itself, and the apps that it names there. The run was about these files only with their tick.
   const ownFiles = ownEntries(look?.answer.restoreEntries);
   const ownModules = applyResult?.scope?.ownWord ? [...new Set(ownFiles.flatMap(({ claimedModule }) => claimedModule ?? []))] : [];
@@ -1201,6 +1219,8 @@ export function SetupFlow({
         answer={look.answer}
         choices={choices}
         moduleNames={moduleDisplayNames}
+        stays={stays}
+        settingsFolder={settingsFolder}
         // After a look that failed nothing is known, so nothing is another thing than before.
         news={look.answer.success === false ? undefined : shown.lostTicks ? 'This setup changed since you chose. Look at what is ticked.' : hasNews ? 'What this setup will do has changed. Look at it, then install.' : undefined}
         busy={phase === 'previewing'}
@@ -1337,6 +1357,8 @@ export function SetupFlow({
           versions={shown ? versionNews(applyResult, shown.settings) : []}
           settings={shown?.settings}
           moduleNames={moduleDisplayNames}
+          stays={stays}
+          settingsFolder={settingsFolder}
           fileModuleNames={look.answer.moduleNames}
           isNews={shown?.isNews ?? (() => true)}
           declinedSetup={declinedSetup}

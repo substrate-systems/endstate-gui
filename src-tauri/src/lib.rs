@@ -385,6 +385,12 @@ fn make_opened_save_folder(app: AppHandle) -> Result<std::path::PathBuf, String>
 }
 
 #[tauri::command(async)]
+fn free_settings_folder(app: AppHandle, name: String) -> Result<std::path::PathBuf, String> {
+    let home = app.path().home_dir().map_err(|e| e.to_string())?;
+    endstate_engine_core::settings_folder::free(&home, &name)
+}
+
+#[tauri::command(async)]
 fn keep_opened_save_folder(app: AppHandle, folder: String) -> Result<(), String> {
     endstate_engine_core::opened_saves::keep(&local_data(&app)?, &folder)
 }
@@ -1006,6 +1012,7 @@ pub fn run() {
             refuse_own_cache,
             replace_with_locked,
             make_opened_save_folder,
+            free_settings_folder,
             keep_opened_save_folder,
             remove_opened_save_folder,
             clean_opened_saves,

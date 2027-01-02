@@ -63,9 +63,10 @@ function whyNot(item: { status: string; reason?: string | null; resolution?: str
  * the file has them from the file, so only the IDs count there. An engine that names no module beside what a setup
  * writes is an older one, and then the ID gives the name of saved sets too.
  */
-export function moduleNamesOf(answer: Pick<EndstateApplyData, 'restoreModulesAvailable' | 'restoreEntries'>, inspection?: Pick<ProfileInspectionData, 'settingsApps'>): Record<string, string> {
+export function moduleNamesOf(answer: Pick<EndstateApplyData, 'restoreModulesAvailable' | 'restoreEntries' | 'staying'>, inspection?: Pick<ProfileInspectionData, 'settingsApps'>): Record<string, string> {
   return Object.fromEntries([
     ...(inspection?.settingsApps ?? []).flatMap(app => app.moduleIds.map(id => [appModuleKey(id), moduleName(id)])),
+    ...(answer.staying ?? []).flatMap(({ moduleId, displayName }) => (moduleId && plainName(displayName) ? [[appModuleKey(moduleId), displayName!]] : [])),
     ...(answer.restoreEntries ?? []).flatMap(({ module, displayName }) => (module && plainName(displayName) ? [[appModuleKey(module), displayName!]] : [])),
     ...(answer.restoreModulesAvailable ?? []).filter(({ id, displayName }) => displayName !== id).map(({ id, displayName }) => [appModuleKey(id), displayName]),
   ]);

@@ -545,6 +545,11 @@ export const SENTENCES: Sentence[] = [
   { says: 'Another part of this setup writes the same files', where: 'left', when: 'The reason: the engine writes neither of the two', holds: (w) => lostIn(w).some(({ clashes }) => clashes) },
   { says: 'Set up again and leave one of them out', where: 'left', when: 'After this. The same again cannot help, so the row has no button for it', holds: (w) => lostIn(w).some(({ clashes }) => clashes) },
   { says: '{name}: Keep this save: it has files of this app that a setup does not bring back', where: 'left', when: 'The save has files of one app that no setup puts back. For more apps a line says it, with their list', holds: () => false },
+  { says: 'Settings of {n} {app|apps} stay in the save', where: 'settings', when: 'Before a run, with an engine that can write them into a folder: so many apps have settings that do not come to this computer. An app that could not be installed counts', holds: () => false },
+  { says: 'Keep this save: settings of {n} {app|apps} stay in it', where: 'settings', when: 'The same, after a run. This line never stands behind “more things to know”', holds: () => false },
+  { says: 'Some settings stay in the save', where: 'settings', when: 'Before the engine has given the list, or when it could not', holds: () => false },
+  { says: 'Keep this save: some settings stay in it', where: 'settings', when: 'The same, after a run', holds: () => false },
+  { says: 'Keep this save: some settings of {name} stay in it', where: 'settings', when: 'The same, for one app', holds: () => false },
   { says: 'Show {n} more for you', where: 'button', when: 'So many more rows are left for the person', holds: (w, { n }) => isAfter(w) && n > 0 },
 
   // The buttons after a run that stopped.

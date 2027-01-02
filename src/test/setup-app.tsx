@@ -166,7 +166,7 @@ async function inPart<T>(user: User, name: RegExp, act: InDialog<T>): Promise<T>
   return result;
 }
 /** Opens the settings of the setup, does something there, and closes them. The notice of the one-time setup has a list of its own. */
-export const inSettings = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See the settings: |^See them: (?!This setup |Your password|Chocolatey |\d+ notes |.* a setup that happens once )/, act);
+export const inSettings = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See the settings: |^See them: (?!This setup |Your password|Chocolatey |\d+ notes |.* a setup that happens once |.* stays? in (?:the save|it)$)/, act);
 /** The same with the files that the setup writes itself. */
 // nosemgrep: ep-word-search-js -- names of this app's own buttons in a test, not free text
 export const inOwn = <T,>(user: User, act: InDialog<T>) => inPart(user, /^See (?:them|the files|the places): This setup (writes|checks) /, act);
