@@ -1049,6 +1049,13 @@ table.
 | Another part of this setup writes the same files | Left for you | The reason: the engine writes neither of the two |
 | Set up again and leave one of them out | Left for you | After this. The same again cannot help, so the row has no button for it |
 | {name}: Keep this save: it has files of this app that a setup does not bring back | Left for you | The save has files of one app that no setup puts back. For more apps a line says it, with their list |
+| Settings of {n} {app\|apps} stay in the save | Settings, in their box or line | Before a run, with an engine that can write them into a folder: so many apps have settings that do not come to this computer. An app that could not be installed counts |
+| Keep this save: settings of {n} {app\|apps} stay in it | Settings, in their box or line | The same, after a run. This line never stands behind “more things to know” |
+| Some settings stay in the save | Settings, in their box or line | Before the engine has given the list, or when it could not |
+| Keep this save: some settings stay in it | Settings, in their box or line | The same, after a run |
+| Keep this save: some settings of {name} stay in it | Settings, in their box or line | The same, for one app |
+| Endstate could not check whether settings stay in the save | Settings, in their box or line | Endstate could not ask which programs are here, and nothing else is known to stay |
+| Keep this save: Endstate could not check whether settings stay in it | Settings, in their box or line | The same, after a run |
 | Show {n} more for you | Buttons | So many more rows are left for the person |
 | Carry on with {n} {app\|apps} | Buttons | The run stopped. The same setup starts again, and so many of its apps are not here yet |
 | Carry on | Buttons | The same, when all its apps are here |
@@ -1379,6 +1386,33 @@ when the switch is off. Without these files a save still counts as the whole com
 
 The result of a setup names them after every run, also after one without settings: “Keep this save: it has files of
 MSI Afterburner that a setup does not bring back”. A person who throws the save away loses them.
+
+## Settings That Stay in the Save
+
+Settings of a program stay in the save when they have no place on this computer, when the program could not be
+installed, when the person has to get it alone and has not, or when Endstate does not find it after the setup. What the
+person left out, and what the switch for the settings brings back, is not among them. With the switch off, the line has
+the note “The settings stayed off. To bring them back, set up again and turn on their switch”.
+
+- **The line** stands on the page before a run (“Settings of 5 apps stay in the save”) and after it (“Keep this save:
+  settings of 5 apps stay in it”), never behind “more things to know”. It has no number until the engine has given the
+  list (“Some settings stay in the save”). The list, the number and the folder are one answer of the engine.
+- **The list** is “What stays in the save”. Each app stands there once, with how much it is and why it stays. When
+  Endstate could not ask which programs are here, it says “Endstate could not check which apps are on this computer”,
+  “Settings of more apps can stay in the save”, with “Check again”. When nothing else is known to stay, the line
+  says “Endstate could not check whether settings stay in the save”, and the list “Settings can stay in the save”.
+- **The button** is “Put them in a folder”. Its question is “Put these settings in a folder?”: “These files open without
+  a password and can hold private data”, or for a save with a password “Your save has a password, but these files open
+  without one and can hold private data”. It names the apps with a login, those that can have one, and those of which
+  Endstate knows of none “but cannot be sure”. No app is called safe. It ends with “A guide in the folder, READ ME.txt,
+  says where each file was” and “Read the files before you give them to another person or to an online assistant”.
+- **After it** stands “In “Settings from desk” in your home folder”, how much it is, “To take it all back, delete the
+  folder”, and “Open the folder”.
+- **The question before a save is deleted** says “This save can be the only copy of settings that are not on this
+  computer.” for each save, also one with a password or one that is only online. It has no number, and the engine is not
+  asked. A plain list of apps does not have the sentence.
+
+On the computer that made the save, Endstate does not know the next system. It cannot name these programs there.
 
 ## Extensions and Tools
 
