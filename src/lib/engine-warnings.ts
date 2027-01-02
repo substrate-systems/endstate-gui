@@ -155,7 +155,7 @@ const WORDS: Record<string, Words> = {
   // Extensions of editors and command-line tools.
   additions_unread: ({ message }, name) => (name ? `Endstate could not read all extensions or tools of ${name}.` : plainSentences(message) || 'Endstate could not read a list of extensions or tools.'),
   additions_gone: said('A folder in which an earlier save found extensions or tools is gone, so they are not in the save.'),
-  additions_not_carried: 'Some extensions and tools are not in the save: those of other profiles of an editor, of pnpm, Yarn and Bun, and what you added to a tool itself.',
+  additions_not_carried: 'You added some things that a save does not hold. It leaves out the extensions of other profiles of an editor, the tools of pnpm, Yarn and Bun, and what was added to a tool itself.',
   additions_refused: 'Some extensions or tools have a name that Endstate does not know how to read, so they are not in the save.',
   additions_limit: 'You have more extensions and tools than a save holds, so some are not in it.',
   additions_shop_asked: 'Endstate asked the public shops of npm and Python for some names of tools.',

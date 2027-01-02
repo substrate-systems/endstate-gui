@@ -48,7 +48,7 @@ export interface AdditionChoices {
 }
 
 /** Only these have a tick. */
-export const canInstall = ({ status }: Pick<AdditionRow, 'status'>): boolean => status === 'can_install';
+const canInstall = ({ status }: Pick<AdditionRow, 'status'>): boolean => status === 'can_install';
 
 /** Its name goes to a public shop once a run names it, and it can be a private one. So only the person sets this tick. */
 export const asksShop = ({ reason }: Pick<AdditionRow, 'reason'>): boolean => reason === 'shop_not_asked';
@@ -142,10 +142,12 @@ const BY_STATUS: Record<string, Words> = {
   failed: again,
 };
 
-/** These two are about one program, so each program has a group. */
+/** These are about one program, so each program has a group. */
 function aboutProgram(row: AdditionRow): Words | undefined {
   const program = programOf(row);
   if (row.status === 'waiting_for_app') return { key: `waits:${row.kind}`, says: (rows) => `${program} is not here yet. Once it is, set up again and ${rows.length === 1 ? 'it comes' : 'they come'} too.` };
+  // The list was there before the run, and not after it, so the tool can have come.
+  if (row.status === 'failed' && row.reason === 'list_unreadable') return { key: `not-seen:${row.kind}`, says: (rows) => `Endstate could not read the list of ${program} any more, so it can’t tell whether ${rows.length === 1 ? 'it' : 'they'} came. Set up again to find out.`, warns: true };
   return row.reason === 'no_tool' ? { key: `no-tool:${row.kind}`, says: () => `${program} is not on this computer, and this setup does not bring it.` } : undefined;
 }
 
@@ -236,8 +238,12 @@ const LEFT_WHY: Record<string, string> = {
   another_version: 'It stays, because it has another version now than after the setup',
   no_tool: 'It stays, because the program that would remove it is not here',
 };
+const FAILED_WHY: Record<string, string> = {
+  list_unreadable: 'Endstate could not find out whether it is gone',
+  no_desktop_session: 'Endstate could not remove it, because nobody is signed in to the desktop. Undo from there',
+};
 
-export interface AdditionsUndone {
+interface AdditionsUndone {
   /** What a look says that the undo removes. */
   planned: RollbackAddition[];
   removed: RollbackAddition[];
@@ -250,7 +256,7 @@ export function additionsUndone(rows: readonly RollbackAddition[] | undefined): 
   return {
     planned: of('planned'), removed: of('removed'),
     others: (rows ?? []).filter(({ status }) => ownEntry(UNDONE, status)).map((row) => ({
-      row, says: (row.status === 'left' && ownEntry(LEFT_WHY, row.reason)) || UNDONE[row.status], warns: row.status === 'failed' || row.status === 'not_put_back',
+      row, says: (row.status === 'left' && ownEntry(LEFT_WHY, row.reason)) || (row.status === 'failed' && ownEntry(FAILED_WHY, row.reason)) || UNDONE[row.status], warns: row.status === 'failed' || row.status === 'not_put_back',
     })),
   };
 }

@@ -103,6 +103,13 @@ describe('groupsOf', () => {
     expect(groups[2].says).toContain('Cargo is not here yet');
   });
 
+  it('does not say that nothing came when the list could be read before the run only', () => {
+    const [before] = groupsOf([row('npm:example-a', { status: 'by_hand', reason: 'list_unreadable' })]);
+    expect(before.says).toContain('it added nothing');
+    const [after] = groupsOf([row('npm:example-a', { status: 'failed', reason: 'list_unreadable' })]);
+    expect(after.says).toContain('can’t tell whether it came');
+  });
+
   it('has words for a reason that it does not know', () => {
     expect(groupsOf([row('npm:example-a', { status: 'by_hand', reason: 'later_reason' })])).toHaveLength(1);
   });
@@ -134,6 +141,7 @@ it('says of an undo what stays, and why', () => {
   const undone = additionsUndone([
     { kind: 'npm', name: 'example-a', status: 'removed' }, { kind: 'npm', name: 'example-b', status: 'left', reason: 'another_version' }, { kind: 'vscode', name: 'example.one', status: 'failed' },
   ]);
+  expect(additionsUndone([{ kind: 'npm', name: 'example-c', status: 'failed', reason: 'list_unreadable' }]).others[0].says).toBe('Endstate could not find out whether it is gone');
   expect(ids(undone.removed)).toEqual(['npm:example-a']);
   expect(undone.others.map(({ row: { name }, warns }) => [name, warns])).toEqual([['example-b', false], ['example.one', true]]);
 });
